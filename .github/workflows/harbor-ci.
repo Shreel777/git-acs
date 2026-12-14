@@ -1,0 +1,115 @@
+
+name: Docker CI CD Pipeline
+
+on:
+  push:
+    branches:
+      - master
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_USERNAME: shreel1928
+  IMAGE_NAME: jenkins-nginx
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+
+  docker-pipeline:
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # STEP 1: Checkout GitHub Repository
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      # STEP 2: Check Runner Information
+      - name: Check Runner
+        run: |
+          echo "Current User:"
+          whoami
+
+          echo "Working Directory:"
+          pwd
+
+          echo "Repository Files:"
+          ls -la
+
+      # STEP 3: Initialize and Verify Docker
+      - name: Initialize Docker
+        run: |
+          docker version
+          docker info
+
+      # STEP 4: Display Environment Variables
+      - name: Display Build Information
+        run: |
+          echo "Docker Username: $DOCKER_USERNAME"
+          echo "Image Name: $IMAGE_NAME"
+          echo "Image Tag: $IMAGE_TAG"
+
+      # STEP 5: Login to Docker Hub
+      - name: Login to Docker Hub
+        run: |
+          echo "${{ secrets.DOCKERHUB_TOKEN }}" | \
+          docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" \
+          --password-stdin
+
+      # STEP 6: Build Docker Image
+      - name: Build Docker Image
+        run: |
+          docker build \
+          -t $DOCKER_USERNAME/$IMAGE_NAME:$IMAGE_TAG \
+          -t $DOCKER_USERNAME/$IMAGE_NAME:latest .
+
+      # STEP 7: Check Docker Images
+      - name: List Docker Images
+        run: docker images
+
+      # STEP 8: Push Docker Image to Docker Hub
+      - name: Push Docker Image
+        run: |
+          docker push $DOCKER_USERNAME/$IMAGE_NAME:$IMAGE_TAG
+          docker push $DOCKER_USERNAME/$IMAGE_NAME:latest
+
+      # STEP 9: Logout from Docker Hub
+      - name: Logout from Docker Hub
+        if: always()
+        run: docker logout
+
+      # STEP 10: Pull Image from Docker Hub
+      - name: Pull Docker Image
+        run: |
+          docker pull $DOCKER_USERNAME/$IMAGE_NAME:$IMAGE_TAG
+
+      # STEP 11: Run Docker Container
+      - name: Run Docker Container
+        run: |
+          docker run -d \
+          --name nginx-container \
+          -p 8080:80 \
+          $DOCKER_USERNAME/$IMAGE_NAME:$IMAGE_TAG
+
+      # STEP 12: Check Running Container
+      - name: Check Container
+        run: |
+          docker ps
+          docker logs nginx-container
+
+      # STEP 13: Test Nginx Application
+      - name: Test Web Application
+        run: |
+          sleep 5
+          curl -f http://localhost:8080
+
+      # STEP 14: Cleanup Container
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f nginx-container || true
+          docker images
+
